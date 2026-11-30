@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fotos da equipe – Copa Volvo de Vôlei 2026</title>
-  <script src="inicio.js?v=10"></script>
+  <script src="inicio.js?v=11"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body class="claro">
   <header class="fundo-volei">
@@ -36,9 +36,9 @@
 
   <footer>Copa Volvo de Vôlei Masculino 2026</footer>
 
-  <script src="bola.js?v=10"></script>
-  <script src="equipes.js?v=10"></script>
-  <script src="fotos-protegidas.js?v=10"></script>
+  <script src="bola.js?v=11"></script>
+  <script src="equipes.js?v=11"></script>
+  <script src="fotos-protegidas.js?v=11"></script>
   <script>
     // Endereço de imagens do Google que aguenta muitas fotos de uma vez
     // (o "drive.google.com/thumbnail" bloqueia depois das primeiras fotos)
@@ -82,7 +82,7 @@
     } else {
       document.getElementById("titulo").textContent = equipe.nome;
       document.title = equipe.nome + " – Copa Volvo de Vôlei 2026";
-      pedirSenha();
+      document.addEventListener("DOMContentLoaded", pedirSenha);   // roda depois do script inteiro carregar
     }
 
     // ---------- SENHA DA EQUIPE ----------
@@ -107,7 +107,7 @@
       let guardado = null;
       try { guardado = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO)); } catch (e) {}
       if (guardado) { mostrarJogos(guardado); return; }
-      if (!window.FOTOS_PROTEGIDAS || !FOTOS_PROTEGIDAS[pasta]) {
+      if (typeof FOTOS_PROTEGIDAS === "undefined" || !FOTOS_PROTEGIDAS[pasta]) {
         aviso.textContent = "📷 As fotos desta equipe serão publicadas em breve.";
         aviso.hidden = false;
         return;
