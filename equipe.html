@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fotos da equipe – Copa Volvo de Vôlei 2026</title>
-  <script src="inicio.js?v=9"></script>
+  <script src="inicio.js?v=10"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body class="claro">
   <header class="fundo-volei">
@@ -36,9 +36,9 @@
 
   <footer>Copa Volvo de Vôlei Masculino 2026</footer>
 
-  <script src="bola.js?v=9"></script>
-  <script src="equipes.js?v=9"></script>
-  <script src="fotos.js?v=9"></script>
+  <script src="bola.js?v=10"></script>
+  <script src="equipes.js?v=10"></script>
+  <script src="fotos-protegidas.js?v=10"></script>
   <script>
     // Endereço de imagens do Google que aguenta muitas fotos de uma vez
     // (o "drive.google.com/thumbnail" bloqueia depois das primeiras fotos)
@@ -82,9 +82,72 @@
     } else {
       document.getElementById("titulo").textContent = equipe.nome;
       document.title = equipe.nome + " – Copa Volvo de Vôlei 2026";
+      pedirSenha();
+    }
 
-      const jogos = JOGOS.map((j, n) => ({ ...j, n }))
-                         .filter(j => jogoDaEquipe(j.nome, equipe) && j.fotos.length);
+    // ---------- SENHA DA EQUIPE ----------
+    // A lista de fotos de cada equipe está trancada (criptografada) com a senha dela.
+    // Depois de acertar, a lista fica guardada só nesta aba até ela ser fechada.
+    const CHAVE_SESSAO = "fotos-equipe-" + pasta;
+
+    function base64(t) { return Uint8Array.from(atob(t), c => c.charCodeAt(0)); }
+
+    async function destrancar(senha) {
+      const p = FOTOS_PROTEGIDAS[pasta];
+      const material = await crypto.subtle.importKey("raw",
+        new TextEncoder().encode(senha.trim().toLowerCase()), "PBKDF2", false, ["deriveKey"]);
+      const chave = await crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: base64(p.sal), iterations: FOTOS_ITER, hash: "SHA-256" },
+        material, { name: "AES-CBC", length: 256 }, false, ["decrypt"]);
+      const aberto = await crypto.subtle.decrypt({ name: "AES-CBC", iv: base64(p.iv) }, chave, base64(p.dados));
+      return JSON.parse(new TextDecoder().decode(aberto));   // senha errada cai no "catch"
+    }
+
+    function pedirSenha() {
+      let guardado = null;
+      try { guardado = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO)); } catch (e) {}
+      if (guardado) { mostrarJogos(guardado); return; }
+      if (!window.FOTOS_PROTEGIDAS || !FOTOS_PROTEGIDAS[pasta]) {
+        aviso.textContent = "📷 As fotos desta equipe serão publicadas em breve.";
+        aviso.hidden = false;
+        return;
+      }
+
+      const caixa = document.createElement("form");
+      caixa.className = "caixa-senha";
+      caixa.innerHTML = `
+        <div class="cadeado" aria-hidden="true">🔒</div>
+        <h2>Fotos da equipe</h2>
+        <p>Digite a senha da equipe para ver as fotos.</p>
+        <input type="password" autocomplete="off" autocapitalize="none" placeholder="Senha" required>
+        <button type="submit">Entrar</button>
+        <p class="erro" hidden>Senha incorreta. Tente de novo.</p>`;
+      areaJogos.appendChild(caixa);
+      const campo = caixa.querySelector("input");
+      const botao = caixa.querySelector("button");
+      const erro = caixa.querySelector(".erro");
+      campo.focus();
+
+      caixa.addEventListener("submit", async e => {
+        e.preventDefault();
+        botao.disabled = true; botao.textContent = "Abrindo...";
+        erro.hidden = true;
+        try {
+          const jogos = await destrancar(campo.value);
+          try { sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(jogos)); } catch (e2) {}
+          caixa.remove();
+          mostrarJogos(jogos);
+        } catch (falha) {
+          erro.hidden = false;
+          caixa.classList.remove("tremer"); void caixa.offsetWidth; caixa.classList.add("tremer");
+          campo.select();
+        }
+        botao.disabled = false; botao.textContent = "Entrar";
+      });
+    }
+
+    // ---------- JOGOS E FOTOS (depois da senha) ----------
+    function mostrarJogos(jogos) {
       const escolhido = jogos.find(j => String(j.n) === params.get("jogo"));
 
       if (jogos.length === 0) {
