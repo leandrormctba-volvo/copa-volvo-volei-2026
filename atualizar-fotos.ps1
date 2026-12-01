@@ -2,7 +2,9 @@
 # ATUALIZAR FOTOS DO SITE
 # 1) Lê a pasta do Google Drive e monta a lista de jogos e fotos.
 # 2) Tranca (criptografa) a lista de cada equipe com a senha dela
-#    e grava o arquivo público fotos-protegidas.js.
+#    e grava um arquivo por equipe na pasta protegido\ (pública,
+#    mas só abre com a senha). Os rostos das fotos, se já
+#    analisados (privado\rostos.json), vão trancados junto.
 # Rode de novo sempre que colocar fotos novas no Drive ou trocar
 # alguma senha.
 #
@@ -73,11 +75,23 @@ foreach ($l in Get-Content -Encoding UTF8 $arqSenhas) {
   if ($l -match '^\s*([\w-]+)\s*=\s*(.+?)\s*$') { $senhas[$matches[1]] = $matches[2] }
 }
 
+# ---------- rostos (privado\rostos.json, feito pela análise de rostos) ----------
+$rostos = $null
+$arqRostos = Join-Path $privado "rostos.json"
+if (Test-Path $arqRostos) {
+  $rostos = @{}
+  $obj = [System.IO.File]::ReadAllText($arqRostos, [Text.Encoding]::UTF8) | ConvertFrom-Json
+  foreach ($prop in $obj.PSObject.Properties) { $rostos[$prop.Name] = $prop.Value }
+  $semRosto = @($jogos | ForEach-Object { $_.fotos } | Where-Object { -not $rostos.ContainsKey($_) }).Count
+  Write-Host "Rostos: $($rostos.Count) fotos analisadas; $semRosto fotos novas ainda sem análise."
+}
+
 # ---------- 4) tranca a lista de cada equipe com a senha dela ----------
 # PBKDF2-SHA256 (150 mil voltas) + AES-256-CBC; o site abre com a mesma senha.
 $ITER = 150000
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$saida = [ordered]@{}
+$pastaSaida = Join-Path $PSScriptRoot "protegido"
+New-Item -ItemType Directory -Force $pastaSaida | Out-Null
 foreach ($e in $equipes) {
   if (-not $senhas.ContainsKey($e.pasta)) { throw "Falta a senha da equipe '$($e.pasta)' em privado\senhas-equipes.txt" }
   $dela = @($jogos | Where-Object {
@@ -86,7 +100,17 @@ foreach ($e in $equipes) {
     foreach ($p in $e.palavras) { if ($s -match ("\b" + [regex]::Escape($p) + "\b")) { $achou = $true } }
     $achou -and $_.fotos.Count -gt 0
   })
-  $texto = ConvertTo-Json -InputObject @($dela) -Depth 4 -Compress
+  # junta os rostos de cada foto (gerados pela análise de rostos), se existirem
+  $comRostos = @($dela | ForEach-Object {
+    $j = [ordered]@{ n = $_.n; nome = $_.nome; fotos = $_.fotos }
+    if ($rostos) {
+      $r = [ordered]@{}
+      foreach ($id in $_.fotos) { if ($rostos.ContainsKey($id) -and $rostos[$id]) { $r[$id] = $rostos[$id] } }
+      $j.rostos = $r
+    }
+    $j
+  })
+  $texto = ConvertTo-Json -InputObject @($comRostos) -Depth 5 -Compress
   $sal = New-Object byte[] 16; $rng.GetBytes($sal)
   $iv = New-Object byte[] 16; $rng.GetBytes($iv)
   $senha = [Text.Encoding]::UTF8.GetBytes($senhas[$e.pasta].Trim().ToLower())
@@ -96,10 +120,9 @@ foreach ($e in $equipes) {
   $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'
   $bytes = [Text.Encoding]::UTF8.GetBytes($texto)
   $cifrado = $aes.CreateEncryptor().TransformFinalBlock($bytes, 0, $bytes.Length)
-  $saida[$e.pasta] = [ordered]@{ sal = [Convert]::ToBase64String($sal); iv = [Convert]::ToBase64String($iv); dados = [Convert]::ToBase64String($cifrado) }
-  Write-Host "$($e.pasta): $($dela.Count) jogos trancados"
+  # um arquivo por equipe: o celular só baixa o da equipe aberta
+  $json = [ordered]@{ iter = $ITER; sal = [Convert]::ToBase64String($sal); iv = [Convert]::ToBase64String($iv); dados = [Convert]::ToBase64String($cifrado) } | ConvertTo-Json -Compress
+  [System.IO.File]::WriteAllText((Join-Path $pastaSaida "$($e.pasta).json"), $json, (New-Object System.Text.UTF8Encoding $false))
+  Write-Host "$($e.pasta): $($dela.Count) jogos trancados ($([math]::Round($json.Length / 1024)) KB)"
 }
-$json = $saida | ConvertTo-Json -Depth 3 -Compress
-$conteudo = "// Gerado por atualizar-fotos.ps1 - lista de fotos de cada equipe trancada com a senha dela`nconst FOTOS_ITER = $ITER;`nconst FOTOS_PROTEGIDAS = $json;`n"
-[System.IO.File]::WriteAllText((Join-Path $PSScriptRoot "fotos-protegidas.js"), $conteudo, (New-Object System.Text.UTF8Encoding $false))
-Write-Host "fotos-protegidas.js atualizado."
+Write-Host "Pasta protegido\ atualizada."

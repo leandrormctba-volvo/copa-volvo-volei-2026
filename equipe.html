@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fotos da equipe – Copa Volvo de Vôlei 2026</title>
-  <script src="inicio.js?v=11"></script>
+  <script src="inicio.js?v=12"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body class="claro">
   <header class="fundo-volei">
@@ -36,9 +36,8 @@
 
   <footer>Copa Volvo de Vôlei Masculino 2026</footer>
 
-  <script src="bola.js?v=11"></script>
-  <script src="equipes.js?v=11"></script>
-  <script src="fotos-protegidas.js?v=11"></script>
+  <script src="bola.js?v=12"></script>
+  <script src="equipes.js?v=12"></script>
   <script>
     // Endereço de imagens do Google que aguenta muitas fotos de uma vez
     // (o "drive.google.com/thumbnail" bloqueia depois das primeiras fotos)
@@ -88,26 +87,33 @@
     // ---------- SENHA DA EQUIPE ----------
     // A lista de fotos de cada equipe está trancada (criptografada) com a senha dela.
     // Depois de acertar, a lista fica guardada só nesta aba até ela ser fechada.
-    const CHAVE_SESSAO = "fotos-equipe-" + pasta;
+    const VERSAO = 12;   // aumente quando rodar atualizar-fotos.ps1 de novo
+    const CHAVE_SESSAO = "fotos-equipe-v" + VERSAO + "-" + pasta;
 
     function base64(t) { return Uint8Array.from(atob(t), c => c.charCodeAt(0)); }
 
-    async function destrancar(senha) {
-      const p = FOTOS_PROTEGIDAS[pasta];
+    async function destrancar(senha, p) {
       const material = await crypto.subtle.importKey("raw",
         new TextEncoder().encode(senha.trim().toLowerCase()), "PBKDF2", false, ["deriveKey"]);
       const chave = await crypto.subtle.deriveKey(
-        { name: "PBKDF2", salt: base64(p.sal), iterations: FOTOS_ITER, hash: "SHA-256" },
+        { name: "PBKDF2", salt: base64(p.sal), iterations: p.iter, hash: "SHA-256" },
         material, { name: "AES-CBC", length: 256 }, false, ["decrypt"]);
       const aberto = await crypto.subtle.decrypt({ name: "AES-CBC", iv: base64(p.iv) }, chave, base64(p.dados));
       return JSON.parse(new TextDecoder().decode(aberto));   // senha errada cai no "catch"
     }
 
-    function pedirSenha() {
+    async function pedirSenha() {
       let guardado = null;
       try { guardado = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO)); } catch (e) {}
       if (guardado) { mostrarJogos(guardado); return; }
-      if (typeof FOTOS_PROTEGIDAS === "undefined" || !FOTOS_PROTEGIDAS[pasta]) {
+
+      // arquivo trancado só desta equipe
+      let protegido = null;
+      try {
+        const r = await fetch("protegido/" + encodeURIComponent(pasta) + ".json?v=" + VERSAO);
+        if (r.ok) protegido = await r.json();
+      } catch (e) {}
+      if (!protegido) {
         aviso.textContent = "📷 As fotos desta equipe serão publicadas em breve.";
         aviso.hidden = false;
         return;
@@ -133,7 +139,7 @@
         botao.disabled = true; botao.textContent = "Abrindo...";
         erro.hidden = true;
         try {
-          const jogos = await destrancar(campo.value);
+          const jogos = await destrancar(campo.value, protegido);
           try { sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(jogos)); } catch (e2) {}
           caixa.remove();
           mostrarJogos(jogos);
@@ -174,6 +180,7 @@
           card.append(capa, texto);
           lista.appendChild(card);
         });
+        if (jogos.some(j => j.rostos)) areaJogos.appendChild(criarBusca(jogos));
         areaJogos.append(titulo, lista);
       } else {
         // ETAPA 2: fotos do jogo escolhido
@@ -190,32 +197,193 @@
         titulo.appendChild(qtd);
         secao.appendChild(titulo);
 
-        const galeria = document.createElement("div");
-        galeria.className = "galeria";
-        escolhido.fotos.forEach((id, indice) => {
-          todas.push(id);
-          const card = document.createElement("div");
-          card.className = "foto";
-
-          const img = document.createElement("img");
-          img.loading = "lazy";
-          img.alt = nomeDoJogo(escolhido) + " – foto " + (indice + 1);
-          img.onclick = () => abrir(indice);
-          carregarFoto(img, id);
-
-          const botao = document.createElement("a");
-          botao.className = "baixar";
-          botao.href = download(id);
-          botao.target = "_blank";
-          botao.rel = "noopener";
-          botao.textContent = "⬇ Baixar";
-
-          card.append(img, botao);
-          galeria.appendChild(card);
-        });
-        secao.appendChild(galeria);
+        todas = [];
+        secao.appendChild(criarGaleria(escolhido.fotos, nomeDoJogo(escolhido)));
         areaJogos.appendChild(secao);
       }
+    }
+
+    // Monta a grade de fotos (cada uma com botão de baixar e toque para ampliar)
+    function criarGaleria(ids, nome) {
+      const galeria = document.createElement("div");
+      galeria.className = "galeria";
+      ids.forEach(id => {
+        const indice = todas.length;
+        todas.push(id);
+        const card = document.createElement("div");
+        card.className = "foto";
+
+        const img = document.createElement("img");
+        img.loading = "lazy";
+        img.alt = nome + " – foto " + (indice + 1);
+        img.onclick = () => abrir(indice);
+        carregarFoto(img, id);
+
+        const botao = document.createElement("a");
+        botao.className = "baixar";
+        botao.href = download(id);
+        botao.target = "_blank";
+        botao.rel = "noopener";
+        botao.textContent = "⬇ Baixar";
+
+        card.append(img, botao);
+        galeria.appendChild(card);
+      });
+      return galeria;
+    }
+
+    // ---------- ENCONTRAR MINHAS FOTOS (reconhecimento facial) ----------
+    // A selfie é analisada só no aparelho da pessoa: não é enviada nem guardada.
+    // Os "rostos" de cada foto (128 números por rosto) vêm trancados junto com a senha da equipe.
+    const FACE_API = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.js";
+    const MODELOS  = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model/";
+    const LIMIAR_CERTO = 0.50;    // abaixo disso: é a pessoa
+    const LIMIAR_TALVEZ = 0.57;   // entre os dois: "fotos parecidas"
+    let modelosProntos = null;
+
+    function prepararModelos() {
+      if (!modelosProntos) modelosProntos = new Promise((ok, falha) => {
+        const s = document.createElement("script");
+        s.src = FACE_API;
+        s.onload = ok;
+        s.onerror = () => falha(new Error("sem internet"));
+        document.head.appendChild(s);
+      }).then(() => Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODELOS),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODELOS),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODELOS),
+      ]));
+      return modelosProntos;
+    }
+
+    async function rostoDaSelfie(arquivo) {
+      const bmp = await createImageBitmap(arquivo);
+      const escala = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * escala); c.height = Math.round(bmp.height * escala);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      let achados = [];
+      for (const tam of [416, 608, 320]) {
+        achados = await faceapi.detectAllFaces(c, new faceapi.TinyFaceDetectorOptions({ inputSize: tam, scoreThreshold: 0.35 }))
+                               .withFaceLandmarks().withFaceDescriptors();
+        if (achados.length) break;
+      }
+      if (!achados.length) return null;
+      achados.sort((a, b) => b.detection.box.area - a.detection.box.area);   // o maior rosto da foto
+      return achados[0].descriptor;
+    }
+
+    function procurar(descritor, jogos) {
+      const res = [];
+      jogos.forEach(jogo => {
+        const rostos = jogo.rostos || {};
+        jogo.fotos.forEach(id => {
+          if (!rostos[id]) return;
+          const v = new Int8Array(base64(rostos[id]).buffer);
+          let menor = 9;
+          for (let k = 0; k + 128 <= v.length; k += 128) {
+            let soma = 0;
+            for (let i = 0; i < 128; i++) { const d = descritor[i] - v[k + i] / 400; soma += d * d; }
+            if (soma < menor) menor = soma;
+          }
+          menor = Math.sqrt(menor);
+          if (menor < LIMIAR_TALVEZ) res.push({ id, dist: menor });
+        });
+      });
+      return res.sort((a, b) => a.dist - b.dist);
+    }
+
+    function criarBusca(jogos) {
+      const caixa = document.createElement("section");
+      caixa.className = "busca-rosto";
+      caixa.innerHTML = `
+        <div class="busca-texto">
+          <strong>📸 Encontrar minhas fotos</strong>
+          <span>Tire uma selfie ou escolha uma foto sua e veja em quais fotos você aparece.</span>
+        </div>
+        <button type="button">Procurar com selfie</button>
+        <input type="file" accept="image/*" hidden>
+        <p class="busca-status" hidden></p>
+        <small class="busca-privacidade">🔒 Sua foto é analisada só no seu aparelho. Ela não é enviada nem guardada.</small>`;
+      const botao = caixa.querySelector("button");
+      const arquivo = caixa.querySelector("input");
+      const status = caixa.querySelector(".busca-status");
+      const dizer = t => { status.textContent = t; status.hidden = false; };
+
+      botao.onclick = () => { prepararModelos().catch(() => {}); arquivo.click(); };
+      arquivo.onchange = async () => {
+        const f = arquivo.files[0];
+        arquivo.value = "";
+        if (!f) return;
+        botao.disabled = true;
+        try {
+          dizer("Preparando o reconhecimento (só demora na primeira vez)...");
+          await prepararModelos();
+          dizer("Procurando o seu rosto na selfie...");
+          const descritor = await rostoDaSelfie(f);
+          if (!descritor) { dizer("Não encontrei um rosto nessa foto. Tente uma selfie de frente, com boa luz."); return; }
+          dizer("Comparando com as fotos dos jogos...");
+          await new Promise(r => setTimeout(r));
+          mostrarResultado(procurar(descritor, jogos), jogos);
+        } catch (e) {
+          modelosProntos = null;
+          dizer("Não foi possível fazer a busca agora. Confira a internet e tente de novo.");
+        } finally {
+          botao.disabled = false;
+        }
+      };
+      return caixa;
+    }
+
+    function mostrarResultado(resultado, jogos) {
+      const certas = resultado.filter(r => r.dist < LIMIAR_CERTO).map(r => r.id);
+      const talvez = resultado.filter(r => r.dist >= LIMIAR_CERTO).map(r => r.id);
+      areaJogos.innerHTML = "";
+      todas = [];
+
+      const secao = document.createElement("section");
+      secao.className = "jogo";
+      const titulo = document.createElement("h2");
+      titulo.textContent = "Suas fotos ";
+      const qtd = document.createElement("small");
+      qtd.textContent = "· " + certas.length + (certas.length === 1 ? " foto" : " fotos");
+      titulo.appendChild(qtd);
+      secao.appendChild(titulo);
+
+      const nota = document.createElement("p");
+      nota.className = "busca-nota";
+      nota.textContent = certas.length
+        ? "O reconhecimento pode deixar passar algumas fotos. Veja também a galeria completa de cada jogo."
+        : "Não encontrei fotos com o seu rosto. Tente outra selfie (de frente e com boa luz) ou veja a galeria de cada jogo.";
+      secao.appendChild(nota);
+      if (certas.length) secao.appendChild(criarGaleria(certas, "Suas fotos"));
+
+      if (talvez.length) {
+        const mais = document.createElement("button");
+        mais.type = "button";
+        mais.className = "botao-secundario";
+        mais.textContent = "Ver mais " + talvez.length + " fotos parecidas";
+        mais.onclick = () => {
+          mais.remove();
+          const t2 = document.createElement("h2");
+          t2.textContent = "Fotos parecidas ";
+          const q2 = document.createElement("small");
+          q2.textContent = "· confira se é você";
+          t2.appendChild(q2);
+          secao.append(t2, criarGaleria(talvez, "Fotos parecidas"));
+        };
+        secao.appendChild(mais);
+      }
+
+      const volta = document.createElement("button");
+      volta.type = "button";
+      volta.className = "botao-secundario";
+      volta.textContent = "← Voltar para os jogos";
+      volta.onclick = () => { areaJogos.innerHTML = ""; mostrarJogos(jogos); scrollTo(0, 0); };
+      secao.appendChild(volta);
+
+      areaJogos.appendChild(secao);
+      scrollTo(0, 0);
     }
 
     const ampliada = document.getElementById("ampliada");
