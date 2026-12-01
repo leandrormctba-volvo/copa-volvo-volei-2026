@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fotos da equipe – Copa Volvo de Vôlei 2026</title>
-  <script src="inicio.js?v=12"></script>
+  <script src="inicio.js?v=13"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body class="claro">
   <header class="fundo-volei">
@@ -36,8 +36,8 @@
 
   <footer>Copa Volvo de Vôlei Masculino 2026</footer>
 
-  <script src="bola.js?v=12"></script>
-  <script src="equipes.js?v=12"></script>
+  <script src="bola.js?v=13"></script>
+  <script src="equipes.js?v=13"></script>
   <script>
     // Endereço de imagens do Google que aguenta muitas fotos de uma vez
     // (o "drive.google.com/thumbnail" bloqueia depois das primeiras fotos)
@@ -65,6 +65,7 @@
         if (tentativas <= 3) setTimeout(() => { img.src = miniatura(id) + "?t=" + tentativas; }, 800 * tentativas);
         else if (tentativas === 4) img.src = reserva(id);
       };
+      img.referrerPolicy = "no-referrer";   // o Google entrega as fotos com mais facilidade assim
       img.src = miniatura(id);
     }
 
@@ -237,8 +238,8 @@
     // Os "rostos" de cada foto (128 números por rosto) vêm trancados junto com a senha da equipe.
     const FACE_API = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.js";
     const MODELOS  = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model/";
-    const LIMIAR_CERTO = 0.50;    // abaixo disso: é a pessoa
-    const LIMIAR_TALVEZ = 0.57;   // entre os dois: "fotos parecidas"
+    const LIMIAR_CERTO = 0.55;    // abaixo disso: é a pessoa
+    const LIMIAR_TALVEZ = 0.62;   // entre os dois: "fotos parecidas"
     let modelosProntos = null;
 
     function prepararModelos() {
@@ -370,7 +371,8 @@
           const q2 = document.createElement("small");
           q2.textContent = "· confira se é você";
           t2.appendChild(q2);
-          secao.append(t2, criarGaleria(talvez, "Fotos parecidas"));
+          secao.insertBefore(t2, volta);
+          secao.insertBefore(criarGaleria(talvez, "Fotos parecidas"), volta);
         };
         secao.appendChild(mais);
       }
@@ -392,6 +394,7 @@
 
     function abrir(i) {
       atual = (i + todas.length) % todas.length;
+      fotoGrande.referrerPolicy = "no-referrer";
       fotoGrande.src = grande(todas[atual]);
       baixarGrande.href = download(todas[atual]);
       ampliada.hidden = false;
