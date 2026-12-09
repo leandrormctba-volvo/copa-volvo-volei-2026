@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finais – Copa Volvo de Vôlei 2026</title>
+  <script src="inicio.js?v=14"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=14">
+</head>
+<body class="claro">
+  <header class="fundo-volei">
+    <div class="topo">
+      <div class="mini-bola" data-bola></div>
+      <h1 id="titulo">Finais</h1>
+    </div>
+    <div class="sub">Copa Volvo de Vôlei Masculino 2026</div>
+    <a href="fases.html" id="voltar">← Voltar para as fases</a>
+  </header>
+
+  <main>
+    <div id="jogos"></div>
+    <div class="aviso" id="aviso" hidden></div>
+  </main>
+
+  <!-- Foto ampliada -->
+  <div class="ampliada" id="ampliada" hidden>
+    <button class="fechar" id="fechar" aria-label="Fechar">✕</button>
+    <button class="seta esq" id="anterior" aria-label="Foto anterior">‹</button>
+    <img id="foto-grande" alt="">
+    <button class="seta dir" id="proxima" aria-label="Próxima foto">›</button>
+    <a class="baixar baixar-grande" id="baixar-grande" href="#" target="_blank" rel="noopener">⬇ Baixar foto</a>
+  </div>
+
+  <footer>Copa Volvo de Vôlei Masculino 2026</footer>
+
+  <script src="bola.js?v=14"></script>
+  <script src="equipes.js?v=14"></script>
+  <script src="galeria.js?v=14"></script>
+  <script>
+    // FINAIS: cada jogo abre com a senha de qualquer uma das duas equipes que jogaram
+    const voltar = document.getElementById("voltar");
+    const nomeEquipe = p => (EQUIPES.find(e => e.pasta === p) || { nome: p }).nome;
+    const CHAVE_SENHAS = "senhas-finais-v" + VERSAO;   // senhas já usadas nesta aba (para não pedir de novo)
+
+    async function iniciar() {
+      let lista = null;
+      try {
+        const r = await fetch("protegido/finais.json?v=" + VERSAO);
+        if (r.ok) lista = await r.json();
+      } catch (e) {}
+      if (!lista || !lista.length) { mostrarAviso("📷 As fotos das finais serão publicadas em breve."); return; }
+
+      const escolhido = lista.find(j => String(j.n) === params.get("jogo"));
+      if (escolhido) abrirJogo(escolhido);
+      else mostrarLista(lista);
+    }
+
+    // ETAPA 1: lista dos jogos das finais
+    function mostrarLista(lista) {
+      const titulo = document.createElement("h2");
+      titulo.textContent = "Escolha um jogo";
+      const grade = document.createElement("div");
+      grade.className = "lista-jogos";
+      lista.forEach(jogo => {
+        const card = document.createElement("a");
+        card.className = "card-final" + (jogo.rotulo === "FINAL" ? " grande-final" : "");
+        card.href = "finais.html?jogo=" + jogo.n;
+        card.innerHTML = '<span class="selo"></span><strong></strong><small></small>';
+        card.querySelector(".selo").textContent = (jogo.rotulo === "FINAL" ? "🏆 " : "") + jogo.rotulo;
+        card.querySelector("strong").textContent = jogo.times.map(nomeEquipe).join(" x ");
+        card.querySelector("small").textContent = jogo.qtd + " fotos  ›";
+        grade.appendChild(card);
+      });
+      areaJogos.append(titulo, grade);
+    }
+
+    // ETAPA 2: fotos de um jogo (pede a senha de uma das equipes)
+    async function abrirJogo(info) {
+      const nomeJogo = info.times.map(nomeEquipe).join(" x ");
+      document.getElementById("titulo").textContent = info.rotulo === "FINAL" ? "Final" : "Finais";
+      document.title = nomeJogo + " – Finais – Copa Volvo de Vôlei 2026";
+      voltar.href = "finais.html";
+      voltar.textContent = "← Voltar para os jogos das finais";
+
+      const chaveJogo = "finais-v" + VERSAO + "-jogo-" + info.n;
+      const guardado = lerSessao(chaveJogo);
+      if (guardado) { mostrarFotos(info, guardado); return; }
+
+      let travas = null;
+      try {
+        const r = await fetch("protegido/finais/jogo-" + info.n + ".json?v=" + VERSAO);
+        if (r.ok) travas = await r.json();
+      } catch (e) {}
+      if (!travas) { mostrarAviso("📷 As fotos deste jogo serão publicadas em breve."); return; }
+
+      // tenta a senha em cada uma das equipes do jogo
+      const tentar = senha => Promise.any(Object.values(travas).map(t => destrancar(senha, t)));
+      const abriu = (jogo, senha) => {
+        gravarSessao(chaveJogo, jogo);
+        const usadas = lerSessao(CHAVE_SENHAS) || [];
+        if (!usadas.includes(senha)) gravarSessao(CHAVE_SENHAS, usadas.concat(senha));
+        mostrarFotos(info, jogo);
+      };
+
+      // se a pessoa já digitou a senha da equipe dela em outro jogo, abre direto
+      for (const senha of lerSessao(CHAVE_SENHAS) || []) {
+        try { const jogo = await tentar(senha); abriu(jogo, senha); return; } catch (e) {}
+      }
+
+      let ultima = "";
+      caixaDeSenha("Digite a senha de uma das equipes deste jogo: " + info.times.map(nomeEquipe).join(" ou ") + ".",
+        senha => { ultima = senha; return tentar(senha); },
+        jogo => abriu(jogo, ultima));
+    }
+
+    function mostrarFotos(info, jogo) {
+      const nomeJogo = (info.rotulo === "FINAL" ? "🏆 Final · " : info.rotulo.charAt(0) + info.rotulo.slice(1).toLowerCase() + " · ")
+                       + info.times.map(nomeEquipe).join(" x ");
+      const desenhar = () => {
+        if (jogo.rostos) areaJogos.appendChild(criarBusca([jogo], desenhar, "← Voltar para as fotos do jogo"));
+        areaJogos.appendChild(secaoDeFotos(nomeJogo, jogo.fotos));
+      };
+      desenhar();
+    }
+
+    iniciar();
+  </script>
+</body>
+</html>
