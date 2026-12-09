@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fotos da equipe – Copa Volvo de Vôlei 2026</title>
-  <script src="inicio.js?v=14"></script>
+  <script src="inicio.js?v=15"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="claro">
   <header class="fundo-volei">
@@ -36,15 +36,14 @@
 
   <footer>Copa Volvo de Vôlei Masculino 2026</footer>
 
-  <script src="bola.js?v=14"></script>
-  <script src="equipes.js?v=14"></script>
-  <script src="galeria.js?v=14"></script>
+  <script src="bola.js?v=15"></script>
+  <script src="equipes.js?v=15"></script>
+  <script src="galeria.js?v=15"></script>
   <script>
-    // 1ª FASE (GRUPOS): jogos de uma equipe, trancados com a senha dela
+    // 1ª FASE (GRUPOS): jogos de uma equipe
     const pasta = params.get("equipe");
     const equipe = EQUIPES.find(e => e.pasta === pasta);
     const voltar = document.getElementById("voltar");
-    const CHAVE_SESSAO = "fotos-equipe-v" + VERSAO + "-" + pasta;
 
     async function iniciar() {
       if (!equipe) {
@@ -55,20 +54,9 @@
       document.getElementById("titulo").textContent = equipe.nome;
       document.title = equipe.nome + " – Copa Volvo de Vôlei 2026";
 
-      const guardado = lerSessao(CHAVE_SESSAO);
-      if (guardado) { mostrarJogos(guardado); return; }
-
-      // arquivo trancado só desta equipe
-      let protegido = null;
-      try {
-        const r = await fetch("protegido/" + encodeURIComponent(pasta) + ".json?v=" + VERSAO);
-        if (r.ok) protegido = await r.json();
-      } catch (e) {}
-      if (!protegido) { mostrarAviso("📷 As fotos desta equipe serão publicadas em breve."); return; }
-
-      caixaDeSenha("Digite a senha da equipe " + equipe.nome + " para ver as fotos.",
-        senha => destrancar(senha, protegido),
-        jogos => { gravarSessao(CHAVE_SESSAO, jogos); mostrarJogos(jogos); });
+      const jogos = await lerDados("dados/" + encodeURIComponent(pasta) + ".json");
+      if (!jogos) { mostrarAviso("📷 As fotos desta equipe serão publicadas em breve."); return; }
+      mostrarJogos(jogos);
     }
 
     function mostrarJogos(jogos) {

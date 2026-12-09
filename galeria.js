@@ -1,5 +1,5 @@
 // Partes comuns das páginas de fotos (equipe.html e finais.html):
-// galeria, senha, foto ampliada e "Encontrar minhas fotos".
+// galeria, foto ampliada e "Encontrar minhas fotos".
 // A página precisa ter: <div id="jogos">, <div id="aviso"> e o bloco da foto ampliada.
 
 // Endereço de imagens do Google que aguenta muitas fotos de uma vez
@@ -10,7 +10,7 @@ const grande    = id => "https://lh3.googleusercontent.com/d/" + id + "=w" + (ce
 const reserva   = id => "https://drive.google.com/thumbnail?id=" + id + "&sz=w400";
 const download  = id => "https://drive.google.com/uc?export=download&id=" + id;
 
-const VERSAO = 14;   // aumente quando rodar atualizar-fotos.ps1 de novo
+const VERSAO = 15;   // aumente quando rodar atualizar-fotos.ps1 de novo
 const params = new URLSearchParams(location.search);
 const aviso = document.getElementById("aviso");
 const areaJogos = document.getElementById("jogos");
@@ -37,55 +37,16 @@ function nomeDoJogo(jogo) {
   return times.length === 2 ? times.join(" x ") : jogo.nome.replace(/^jog\w* \d+\s*/i, "");
 }
 
-// ---------- SENHA ----------
+// ---------- DADOS ----------
 function base64(t) { return Uint8Array.from(atob(t), c => c.charCodeAt(0)); }
 
-async function destrancar(senha, p) {
-  const material = await crypto.subtle.importKey("raw",
-    new TextEncoder().encode(senha.trim().toLowerCase()), "PBKDF2", false, ["deriveKey"]);
-  const chave = await crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: base64(p.sal), iterations: p.iter, hash: "SHA-256" },
-    material, { name: "AES-CBC", length: 256 }, false, ["decrypt"]);
-  const aberto = await crypto.subtle.decrypt({ name: "AES-CBC", iv: base64(p.iv) }, chave, base64(p.dados));
-  return JSON.parse(new TextDecoder().decode(aberto));   // senha errada cai no "catch"
-}
-
-function lerSessao(chave) { try { return JSON.parse(sessionStorage.getItem(chave)); } catch (e) { return null; } }
-function gravarSessao(chave, valor) { try { sessionStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {} }
-
-// Mostra a caixa de senha. "tentar(senha)" devolve os dados ou dá erro se a senha estiver errada.
-function caixaDeSenha(texto, tentar, aoAbrir) {
-  const caixa = document.createElement("form");
-  caixa.className = "caixa-senha";
-  caixa.innerHTML = `
-    <div class="cadeado" aria-hidden="true">🔒</div>
-    <h2>Fotos protegidas</h2>
-    <p></p>
-    <input type="password" autocomplete="off" autocapitalize="none" placeholder="Senha" required>
-    <button type="submit">Entrar</button>
-    <p class="erro" hidden>Senha incorreta. Tente de novo.</p>`;
-  caixa.querySelector("p").textContent = texto;
-  areaJogos.appendChild(caixa);
-  const campo = caixa.querySelector("input");
-  const botao = caixa.querySelector("button");
-  const erro = caixa.querySelector(".erro");
-  campo.focus();
-
-  caixa.addEventListener("submit", async e => {
-    e.preventDefault();
-    botao.disabled = true; botao.textContent = "Abrindo...";
-    erro.hidden = true;
-    try {
-      const dados = await tentar(campo.value);
-      caixa.remove();
-      aoAbrir(dados);
-    } catch (falha) {
-      erro.hidden = false;
-      caixa.classList.remove("tremer"); void caixa.offsetWidth; caixa.classList.add("tremer");
-      campo.select();
-    }
-    botao.disabled = false; botao.textContent = "Entrar";
-  });
+// Lê um arquivo da pasta dados\ (gerado por atualizar-fotos.ps1); devolve null se não existir
+async function lerDados(caminho) {
+  try {
+    const r = await fetch(caminho + "?v=" + VERSAO);
+    if (r.ok) return await r.json();
+  } catch (e) {}
+  return null;
 }
 
 // ---------- GALERIA ----------
@@ -135,7 +96,7 @@ function secaoDeFotos(titulo, ids) {
 
 // ---------- ENCONTRAR MINHAS FOTOS (reconhecimento facial) ----------
 // A selfie é analisada só no aparelho da pessoa: não é enviada nem guardada.
-// Os "rostos" de cada foto (128 números por rosto) vêm trancados junto com as fotos.
+// Os "rostos" de cada foto (128 números por rosto) vêm junto com a lista de fotos.
 const FACE_API = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.js";
 const MODELOS  = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model/";
 const LIMIAR_CERTO = 0.55;    // abaixo disso: é a pessoa

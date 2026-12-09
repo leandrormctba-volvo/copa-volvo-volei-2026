@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Finais – Copa Volvo de Vôlei 2026</title>
-  <script src="inicio.js?v=14"></script>
+  <script src="inicio.js?v=15"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="claro">
   <header class="fundo-volei">
@@ -36,21 +36,16 @@
 
   <footer>Copa Volvo de Vôlei Masculino 2026</footer>
 
-  <script src="bola.js?v=14"></script>
-  <script src="equipes.js?v=14"></script>
-  <script src="galeria.js?v=14"></script>
+  <script src="bola.js?v=15"></script>
+  <script src="equipes.js?v=15"></script>
+  <script src="galeria.js?v=15"></script>
   <script>
-    // FINAIS: cada jogo abre com a senha de qualquer uma das duas equipes que jogaram
+    // FINAIS: lista dos jogos e fotos de cada jogo
     const voltar = document.getElementById("voltar");
     const nomeEquipe = p => (EQUIPES.find(e => e.pasta === p) || { nome: p }).nome;
-    const CHAVE_SENHAS = "senhas-finais-v" + VERSAO;   // senhas já usadas nesta aba (para não pedir de novo)
 
     async function iniciar() {
-      let lista = null;
-      try {
-        const r = await fetch("protegido/finais.json?v=" + VERSAO);
-        if (r.ok) lista = await r.json();
-      } catch (e) {}
+      const lista = await lerDados("dados/finais.json");
       if (!lista || !lista.length) { mostrarAviso("📷 As fotos das finais serão publicadas em breve."); return; }
 
       const escolhido = lista.find(j => String(j.n) === params.get("jogo"));
@@ -77,7 +72,7 @@
       areaJogos.append(titulo, grade);
     }
 
-    // ETAPA 2: fotos de um jogo (pede a senha de uma das equipes)
+    // ETAPA 2: fotos de um jogo
     async function abrirJogo(info) {
       const nomeJogo = info.times.map(nomeEquipe).join(" x ");
       document.getElementById("titulo").textContent = info.rotulo === "FINAL" ? "Final" : "Finais";
@@ -85,35 +80,9 @@
       voltar.href = "finais.html";
       voltar.textContent = "← Voltar para os jogos das finais";
 
-      const chaveJogo = "finais-v" + VERSAO + "-jogo-" + info.n;
-      const guardado = lerSessao(chaveJogo);
-      if (guardado) { mostrarFotos(info, guardado); return; }
-
-      let travas = null;
-      try {
-        const r = await fetch("protegido/finais/jogo-" + info.n + ".json?v=" + VERSAO);
-        if (r.ok) travas = await r.json();
-      } catch (e) {}
-      if (!travas) { mostrarAviso("📷 As fotos deste jogo serão publicadas em breve."); return; }
-
-      // tenta a senha em cada uma das equipes do jogo
-      const tentar = senha => Promise.any(Object.values(travas).map(t => destrancar(senha, t)));
-      const abriu = (jogo, senha) => {
-        gravarSessao(chaveJogo, jogo);
-        const usadas = lerSessao(CHAVE_SENHAS) || [];
-        if (!usadas.includes(senha)) gravarSessao(CHAVE_SENHAS, usadas.concat(senha));
-        mostrarFotos(info, jogo);
-      };
-
-      // se a pessoa já digitou a senha da equipe dela em outro jogo, abre direto
-      for (const senha of lerSessao(CHAVE_SENHAS) || []) {
-        try { const jogo = await tentar(senha); abriu(jogo, senha); return; } catch (e) {}
-      }
-
-      let ultima = "";
-      caixaDeSenha("Digite a senha de uma das equipes deste jogo: " + info.times.map(nomeEquipe).join(" ou ") + ".",
-        senha => { ultima = senha; return tentar(senha); },
-        jogo => abriu(jogo, ultima));
+      const jogo = await lerDados("dados/finais/jogo-" + info.n + ".json");
+      if (!jogo) { mostrarAviso("📷 As fotos deste jogo serão publicadas em breve."); return; }
+      mostrarFotos(info, jogo);
     }
 
     function mostrarFotos(info, jogo) {

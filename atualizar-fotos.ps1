@@ -2,19 +2,17 @@
 # ATUALIZAR FOTOS DO SITE
 # 1) Lê as pastas do Google Drive (grupos e finais) e monta a
 #    lista de jogos e fotos.
-# 2) Tranca (criptografa) as fotos com as senhas das equipes:
-#    - grupos: um arquivo por equipe em protegido\
-#    - finais: um arquivo por jogo em protegido\finais\, que abre
-#      com a senha de qualquer uma das duas equipes do jogo.
+# 2) Grava os dados que o site usa (sem senha) na pasta dados\:
+#    - grupos: um arquivo por equipe em dados\
+#    - finais: a lista dos jogos em dados\finais.json e um arquivo
+#      por jogo em dados\finais\
 #    Os rostos das fotos, se já analisados (privado\rostos.json),
-#    vão trancados junto.
-# Rode de novo sempre que colocar fotos novas no Drive ou trocar
-# alguma senha.
+#    vão junto, para a busca "Encontrar minhas fotos".
+# Rode de novo sempre que colocar fotos novas no Drive.
 #
 # Arquivos PRIVADOS (ficam só no computador, nunca vão para o GitHub):
 #   privado\pasta-drive.txt    -> código da pasta do Drive da 1ª fase (grupos)
 #   privado\pasta-finais.txt   -> código da pasta do Drive das finais
-#   privado\senhas-equipes.txt -> uma linha por equipe:  volvo = senha
 # ============================================================
 $ErrorActionPreference = "Stop"
 $privado = Join-Path $PSScriptRoot "privado"
@@ -91,24 +89,6 @@ function Equipes-Do-Jogo($nome) {
   @($achadas | Sort-Object pos | ForEach-Object { $_.pasta })
 }
 
-# ---------- 3) senhas (cria senhas novas se o arquivo não existir) ----------
-$arqSenhas = Join-Path $privado "senhas-equipes.txt"
-if (-not (Test-Path $arqSenhas)) {
-  $palavrasSenha = "saque","bloqueio","cortada","manchete","levantada","ataque","defesa","rede","libero","quadra"
-  $rnd = New-Object System.Random
-  $linhas = @("# Senhas das equipes - Copa Volvo de Volei 2026", "# Para trocar: edite a senha e rode atualizar-fotos.ps1 de novo.")
-  foreach ($e in $equipes) { $linhas += "$($e.pasta) = $($palavrasSenha[$rnd.Next($palavrasSenha.Count)])$($rnd.Next(1000, 9999))" }
-  [System.IO.File]::WriteAllLines($arqSenhas, $linhas, (New-Object System.Text.UTF8Encoding $false))
-  Write-Host "Senhas novas criadas em privado\senhas-equipes.txt"
-}
-$senhas = @{}
-foreach ($l in Get-Content -Encoding UTF8 $arqSenhas) {
-  if ($l -match '^\s*([\w-]+)\s*=\s*(.+?)\s*$') { $senhas[$matches[1]] = $matches[2] }
-}
-foreach ($e in $equipes) {
-  if (-not $senhas.ContainsKey($e.pasta)) { throw "Falta a senha da equipe '$($e.pasta)' em privado\senhas-equipes.txt" }
-}
-
 # ---------- rostos (privado\rostos.json, feito pela análise de rostos) ----------
 $rostos = $null
 $arqRostos = Join-Path $privado "rostos.json"
@@ -130,39 +110,23 @@ function Com-Rostos($jogo) {
   return $j
 }
 
-# ---------- 4) tranca com a senha ----------
-# PBKDF2-SHA256 (150 mil voltas) + AES-256-CBC; o site abre com a mesma senha.
-$ITER = 150000
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-function Trancar($texto, $senhaTexto) {
-  $sal = New-Object byte[] 16; $rng.GetBytes($sal)
-  $iv = New-Object byte[] 16; $rng.GetBytes($iv)
-  $senha = [Text.Encoding]::UTF8.GetBytes($senhaTexto.Trim().ToLower())
-  $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($senha, $sal, $ITER, [System.Security.Cryptography.HashAlgorithmName]::SHA256)
-  $aes = [System.Security.Cryptography.Aes]::Create()
-  $aes.Key = $kdf.GetBytes(32); $aes.IV = $iv
-  $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'
-  $bytes = [Text.Encoding]::UTF8.GetBytes($texto)
-  $cifrado = $aes.CreateEncryptor().TransformFinalBlock($bytes, 0, $bytes.Length)
-  return [ordered]@{ iter = $ITER; sal = [Convert]::ToBase64String($sal); iv = [Convert]::ToBase64String($iv); dados = [Convert]::ToBase64String($cifrado) }
-}
+# ---------- 3) grava os dados do site (sem senha) ----------
 function Gravar($caminho, $objeto) {
   [System.IO.File]::WriteAllText($caminho, (ConvertTo-Json -InputObject $objeto -Depth 6 -Compress), (New-Object System.Text.UTF8Encoding $false))
 }
-$pastaSaida = Join-Path $PSScriptRoot "protegido"
+$pastaSaida = Join-Path $PSScriptRoot "dados"
 New-Item -ItemType Directory -Force $pastaSaida | Out-Null
 
-# 4a) 1ª fase (grupos): um arquivo por equipe
+# 3a) 1ª fase (grupos): um arquivo por equipe
 $grupos = @($jogos | Where-Object { $_.fase -eq "grupos" -and $_.fotos.Count -gt 0 })
 foreach ($e in $equipes) {
   $dela = @($grupos | Where-Object { (Equipes-Do-Jogo $_.nome) -contains $e.pasta } | ForEach-Object { Com-Rostos $_ })
-  $texto = ConvertTo-Json -InputObject @($dela) -Depth 5 -Compress
   $arq = Join-Path $pastaSaida "$($e.pasta).json"
-  Gravar $arq (Trancar $texto $senhas[$e.pasta])
-  Write-Host "grupos / $($e.pasta): $($dela.Count) jogos trancados ($([math]::Round((Get-Item $arq).Length / 1024)) KB)"
+  Gravar $arq @($dela)
+  Write-Host "grupos / $($e.pasta): $($dela.Count) jogos ($([math]::Round((Get-Item $arq).Length / 1024)) KB)"
 }
 
-# 4b) finais: lista pública só com o nome dos jogos + um arquivo trancado por jogo
+# 3b) finais: lista dos jogos + um arquivo por jogo
 $pastaFinais = Join-Path $pastaSaida "finais"
 New-Item -ItemType Directory -Force $pastaFinais | Out-Null
 Get-ChildItem $pastaFinais -Filter *.json | Remove-Item
@@ -174,13 +138,10 @@ foreach ($jogo in @($jogos | Where-Object { $_.fase -eq "finais" -and $_.fotos.C
             elseif ($s -match 'semi') { "SEMIFINAL" }
             elseif ($s -match '(\d+)') { "JOGO " + [int]$matches[1] }
             else { "JOGO " + ($jogo.n + 1) }
-  $texto = ConvertTo-Json -InputObject (Com-Rostos $jogo) -Depth 5 -Compress
-  $travas = [ordered]@{}
-  foreach ($t in $times) { $travas[$t] = Trancar $texto $senhas[$t] }
-  Gravar (Join-Path $pastaFinais "jogo-$($jogo.n).json") $travas
+  Gravar (Join-Path $pastaFinais "jogo-$($jogo.n).json") (Com-Rostos $jogo)
   $ordem = if ($rotulo -eq "FINAL") { 999 } elseif ($rotulo -eq "SEMIFINAL") { 900 } elseif ($rotulo -match '(\d+)') { [int]$matches[1] } else { 500 }
   $lista += [ordered]@{ n = $jogo.n; rotulo = $rotulo; times = @($times); qtd = $jogo.fotos.Count; ordem = $ordem }
-  Write-Host "finais / $rotulo ($($times -join ' x ')): $($jogo.fotos.Count) fotos trancadas"
+  Write-Host "finais / $rotulo ($($times -join ' x ')): $($jogo.fotos.Count) fotos"
 }
 Gravar (Join-Path $pastaSaida "finais.json") @($lista | Sort-Object { $_.ordem })
-Write-Host "Pasta protegido\ atualizada."
+Write-Host "Pasta dados\ atualizada."
